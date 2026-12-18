@@ -1,16 +1,20 @@
-const express = require("express");
-const cors = require("cors");
-require("dotenv").config();
+import express from "express";
+import cors from "cors";
+import dotenv from "dotenv";
+import connectDB from "./src/config/db.js";
+import authRoutes from "./src/routes/authRoutes.js";
 
-const connectDB = require("./src/config/db");
+dotenv.config();
 
 const app = express();
 
-// Middleware
 app.use(cors());
 app.use(express.json());
 
-// Health check route
+// authenication route
+app.use("/api/auth", authRoutes);
+
+
 app.get("/api/health", (req, res) => {
     res.status(200).json({
         success: true,
@@ -19,15 +23,12 @@ app.get("/api/health", (req, res) => {
     });
 });
 
-// Root route
 app.get("/", (req, res) => {
     res.send("Welcome to ContractGuard API");
 });
 
-// Server configuration
 const PORT = process.env.PORT || 5000;
 
-// Connect database before starting server
 const startServer = async () => {
     await connectDB();
 
