@@ -3,6 +3,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import connectDB from "./src/config/db.js";
 import authRoutes from "./src/routes/authRoutes.js";
+import projectRoutes from "./src/routes/projectRoutes.js"
 
 dotenv.config();
 
@@ -14,6 +15,7 @@ app.use(express.json());
 // authenication route
 app.use("/api/auth", authRoutes);
 
+app.use("/api/projects" , projectRoutes);
 
 app.get("/api/health", (req, res) => {
     res.status(200).json({
