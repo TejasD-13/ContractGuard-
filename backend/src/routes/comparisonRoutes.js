@@ -7,7 +7,8 @@ import {
     createComparison,
     getComparisonHistory,
     getComparisonById,
-    analyzeComparisonImpact
+    analyzeComparisonImpact,
+    getMigrationSuggestions
 } from "../controllers/comparisonController.js";
 
 const router = express.Router({ mergeParams: true });
@@ -22,6 +23,12 @@ router.post("/", createComparison);
 router.get("/", getComparisonHistory);
 
 router.get("/:comparisonId/impact", analyzeComparisonImpact);
+
+router.get(
+    "/:comparisonId/migration-suggestions",
+    getMigrationSuggestions
+);
+
 // Get individual comparison report
 router.get("/:comparisonId", getComparisonById);
 

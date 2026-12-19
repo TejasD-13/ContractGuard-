@@ -4,7 +4,7 @@
 
 ContractGuard is a web-based platform designed to identify potentially breaking changes between different versions of REST API specifications.
 
-When backend developers modify an API, existing applications and services that consume that API may stop working because of changes to endpoints, request parameters, request bodies, response structures, or authentication requirements.
+When backend developers modify an API, existing applications and services that consume that API may stop working because of changes to endpoints, request parameters, request bodies, response structures, or other API contract elements.
 
 ContractGuard helps development teams detect these changes before deploying a new API version.
 
@@ -26,7 +26,9 @@ ContractGuard provides a centralized platform where users can:
 - Identify breaking, non-breaking, and potentially breaking changes.
 - Understand the impact of detected changes.
 - Register API consumers and identify potentially affected services.
+- Generate migration suggestions for supported changes.
 - View previous comparisons and their results.
+- Manage their account and authenticated sessions.
 
 ## 4. Main Objectives
 
@@ -34,71 +36,112 @@ ContractGuard provides a centralized platform where users can:
 2. Detect potentially breaking API contract changes.
 3. Provide understandable explanations for detected changes.
 4. Help developers identify affected API consumers.
-5. Maintain version and comparison history.
-6. Provide a simple interface for managing API compatibility.
+5. Maintain specification version and comparison history.
+6. Generate recommendations for supported migration scenarios.
+7. Provide a simple interface for managing API compatibility.
 
 ## 5. Technology Stack
 
 ### Frontend
+
 - React.js
 - Vite
-- Tailwind CSS
+- JavaScript
+- CSS
 - React Router
 - Axios
 - Zustand
 - Recharts
 
 ### Backend
+
 - Node.js
 - Express.js
 - MongoDB
 - Mongoose
 - JWT Authentication
+- bcryptjs
 - Zod Validation
 
 ### API Specification Processing
+
 - OpenAPI Specification
 - Swagger Parser
 - YAML Parser
 
 ### Testing and Development
+
+- Node.js built-in test runner
 - Git and GitHub
-- Jest and Supertest (planned)
 - Code0 AI Development Assistant
 
-## 6. Expected Outcome
+## 6. Implemented Features
 
-The expected outcome is a functional MERN application that allows development teams to manage API specifications, compare versions, detect compatibility risks, and understand the potential impact of API changes.
+### 6.1 Authentication and User Management
 
-The platform will provide an organized dashboard, comparison reports, and API consumer impact information.
+- User registration and login.
+- JWT-based authentication.
+- Protected API routes.
+- Password hashing.
+- Current-user retrieval.
+- Frontend session restoration after page refresh.
+- Logout functionality.
 
-## 7. Project Scope
+### 6.2 Project Management
 
-The initial implementation focuses on REST APIs described using OpenAPI specifications.
+- Create API projects.
+- Retrieve project lists.
+- View individual project details.
+- Update project information.
+- Delete projects.
 
-Advanced capabilities such as automated runtime monitoring and real-time production traffic analysis are outside the initial project scope.
+### 6.3 OpenAPI Specification Management
 
-## Implementated Features
+- Upload JSON and YAML OpenAPI documents.
+- Validate uploaded specifications.
+- Support OpenAPI 3.0.x and 3.1.x.
+- Associate specifications with projects.
+- Maintain ContractGuard version labels.
+- Retrieve specification metadata.
+- View raw OpenAPI documents.
+- Soft-delete specifications.
+- Prevent duplicate active specification versions within a project.
 
+### 6.4 API Comparison Engine
 
-## Consumer Registry and Impact Analysis
+- Compare two OpenAPI specification versions.
+- Detect added and removed endpoints.
+- Detect added and removed HTTP methods.
+- Analyze request compatibility.
+- Analyze response compatibility.
+- Classify detected changes by severity.
+- Generate comparison summaries and detailed reports.
+
+### 6.5 Comparison History
+
+- Store comparison results.
+- Retrieve project-specific comparison history.
+- Support paginated history retrieval.
+- View individual comparison reports.
+
+### 6.6 Consumer Registry and Impact Analysis
 
 ContractGuard includes a Consumer Registry that allows project owners to register applications and services that consume their APIs.
 
 Each consumer can maintain a list of API endpoints and HTTP methods it depends on, along with information about its responsible team and deployment environment.
 
-### Key Features
+Key capabilities:
 
 - Register applications and services as API consumers.
 - Maintain consumer information and endpoint dependencies.
 - Retrieve and update registered consumers.
-- Soft-delete consumers without permanently removing their records.
+- Soft-delete consumers.
 - Associate consumers with individual projects.
-- Identify consumers affected by breaking API changes.
-- Classify consumer impact as HIGH or MEDIUM risk.
+- Identify potentially affected consumers.
+- Classify impact as HIGH or MEDIUM risk.
 - Display affected endpoints and their corresponding API changes.
 
-### How It Works
+#### How It Works
 
 1. A user creates or selects a project.
 2. The user registers applications that consume the project's APIs.
@@ -108,7 +151,7 @@ Each consumer can maintain a list of API endpoints and HTTP methods it depends o
 6. The Impact Analysis module matches those changes against registered consumer dependencies.
 7. ContractGuard generates an impact report showing affected and unaffected consumers.
 
-### Example
+#### Example
 
 Suppose a project contains a registered consumer named `Products Dashboard`.
 
@@ -119,16 +162,63 @@ Its dependencies include:
 
 A new API version removes `/products` and removes the GET method from `/orders`.
 
-ContractGuard identifies both changes as breaking and reports Products Dashboard as a HIGH-risk consumer.
-
-### Implementation Details
-
-The module is implemented using:
-
-- MongoDB and Mongoose for consumer storage.
-- Express.js for REST API endpoints.
-- JWT authentication and project ownership middleware.
-- A rule-based impact analysis service.
-- Node.js built-in test runner for automated testing.
+ContractGuard identifies matching breaking changes and reports Products Dashboard as a HIGH-risk consumer.
 
 **Limitation:** Consumer dependencies are manually registered. Impact analysis identifies potential impact based on declared dependencies and does not automatically inspect source code or verify runtime failures.
+
+### 6.7 Migration Suggestions
+
+- Generate migration recommendations for supported breaking changes.
+- Exclude non-breaking changes from migration suggestions.
+- Identify unsupported changes for which no migration rule is available.
+- Display generated suggestions alongside comparison reports.
+
+The migration suggestion engine uses predefined rules and does not automatically modify API specifications or application source code.
+
+### 6.8 Frontend Application
+
+The React frontend provides:
+
+- Dashboard with project and comparison statistics.
+- Project management interface.
+- Specification management interface.
+- API comparison interface.
+- Detailed comparison reports.
+- Migration suggestions.
+- Comparison history.
+- Consumer management.
+- Consumer impact analysis.
+- Account settings.
+
+## 7. Expected Outcome
+
+The outcome is a functional MERN application that allows development teams to manage API specifications, compare versions, detect compatibility risks, and understand the potential impact of API changes.
+
+The platform provides an organized interface for project management, specification management, comparison reports, and consumer impact information.
+
+## 8. Project Scope
+
+The initial implementation focuses on REST APIs described using OpenAPI specifications.
+
+The platform uses manually registered consumer dependencies and rule-based comparison and migration analysis.
+
+Advanced capabilities such as automated runtime monitoring, real-time production traffic analysis, and automatic source-code dependency discovery are outside the current implementation scope.
+
+## 9. Known Limitations
+
+- Consumer dependencies must be registered manually.
+- Impact analysis uses declared endpoint dependencies and exact path matching.
+- Comparison support for advanced OpenAPI schema constructs requires further improvement.
+- Migration suggestions are limited to supported predefined rules.
+- The platform does not verify actual runtime compatibility.
+
+## 10. Future Enhancements
+
+Potential improvements include:
+
+1. More comprehensive OpenAPI schema compatibility analysis.
+2. Improved support for complex schema references and composition.
+3. Expanded migration recommendation rules.
+4. Automated source-code dependency discovery.
+5. Runtime API monitoring and compatibility validation.
+6. Additional reporting and export capabilities.

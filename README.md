@@ -3,42 +3,75 @@
 
 **Catch breaking API changes before they break your applications.**
 
-ContractGuard is a MERN-stack application designed to compare different versions of REST API specifications, detect potentially breaking changes, and help development teams understand their impact on API consumers.
+ContractGuard is a MERN-stack application that helps development teams manage API specifications, compare different API versions, identify compatibility issues, and understand the potential impact of API changes on registered consumers.
 
-> Project developed as part of the Frigga Cloud Labs Software Developer Intern assessment.
+Developed as part of the **Frigga Cloud Labs Software Developer Intern Assessment**.
 
-## Problem
+## Problem Statement
 
-When an API changes, applications and services depending on its existing contract may stop working.
+APIs evolve continuously as applications grow. However, changes to existing API contracts can introduce breaking changes that affect applications and services depending on them.
 
 Manually reviewing API specifications is time-consuming and can result in missed compatibility issues.
 
-ContractGuard aims to automate this process by comparing OpenAPI specifications and identifying changes that may affect existing consumers.
+ContractGuard addresses this problem by providing a centralized platform to manage OpenAPI specifications, compare API versions, classify changes, and analyze their potential impact on registered API consumers.
 
-## Planned Features
+## Features
 
-- User registration and authentication.
-- API project management.
-- OpenAPI JSON and YAML specification uploads.
-- API version management.
-- Automated API version comparison.
-- Breaking, non-breaking, and potentially breaking change classification.
-- Explanations and migration suggestions.
-- Registered API consumer impact analysis.
-- Comparison history and downloadable reports.
+### Authentication and Project Management
+- User registration and login.
+- JWT-based authentication.
+- Protected application routes.
+- Session restoration after browser refresh.
+- Create, view, update, and delete API projects.
+
+### OpenAPI Specification Management
+- Upload OpenAPI specifications in JSON and YAML formats.
+- Associate multiple specification versions with projects.
+- Validate uploaded specifications.
+- View and manage uploaded specifications.
+- Soft-delete specifications.
+
+### API Comparison Engine
+- Compare two versions of an API specification.
+- Detect endpoint and HTTP method changes.
+- Identify request and response property changes.
+- Classify changes as breaking, non-breaking, or potentially breaking.
+- Generate comparison reports.
+
+### Migration Suggestions
+- Generate migration suggestions for supported breaking changes.
+- Identify changes for which automated suggestions are not supported.
+
+### Consumer Management and Impact Analysis
+- Register API consumers manually.
+- Manage consumer details and endpoint dependencies.
+- Analyze registered consumers against API comparison results.
+- Identify potentially affected consumers.
+
+### Comparison History
+- Maintain comparison history for individual projects.
+- View detailed comparison reports.
+- Access previous compatibility analysis.
+
+### Dashboard
+- View project, specification, and comparison statistics.
+- Monitor recent projects and comparisons.
+- View breaking-change statistics.
 
 ## Technology Stack
 
 | Layer | Technologies |
 |---|---|
 | Frontend | React.js, Vite |
-| Styling | Tailwind CSS |
+| Styling | CSS |
 | Backend | Node.js, Express.js |
 | Database | MongoDB, Mongoose |
 | Authentication | JWT, bcryptjs |
 | Validation | Zod |
 | Specification Processing | Swagger Parser, js-yaml |
 | HTTP Client | Axios |
+| State Management | Zustand |
+| Data Fetching | TanStack Query |
 | Charts | Recharts |
 | Development Tools | Git, GitHub, Code0 |
 
@@ -48,18 +81,21 @@ ContractGuard aims to automate this process by comparing OpenAPI specifications 
 ContractGuard/
 │
 ├── backend/
-│   └── src/
-│       ├── config/
-│       ├── controllers/
-│       ├── middleware/
-│       ├── models/
-│       ├── routes/
-│       ├── services/
-│       ├── utils/
-│       └── validators/
+│   ├── src/
+│   │   ├── config/
+│   │   ├── controllers/
+│   │   ├── middleware/
+│   │   ├── models/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   ├── utils/
+│   │   └── validators/
+│   │
+│   └── test-specs/
 │
 ├── frontend/
 │   └── src/
+│       ├── assets/
 │       ├── components/
 │       ├── hooks/
 │       ├── layouts/
@@ -89,33 +125,33 @@ ContractGuard/
 ### Prerequisites
 
 - Node.js and npm
-- MongoDB connection (MongoDB Atlas can be used)
+- MongoDB local installation or MongoDB Atlas
 - Git
 
-### Installation
-
-Clone the repository:
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/TejasD-13/ContractGuard-.git
 cd ContractGuard-
 ```
 
-Install backend dependencies:
+### 2. Install Backend Dependencies
 
 ```bash
 cd backend
 npm install
 ```
 
-Install frontend dependencies:
+### 3. Install Frontend Dependencies
+
+Open another terminal:
 
 ```bash
-cd ../frontend
+cd frontend
 npm install
 ```
 
-### Environment Configuration
+### 4. Environment Configuration
 
 Create `backend/.env`:
 
@@ -128,14 +164,16 @@ JWT_SECRET=your_secret_key
 Create `frontend/.env`:
 
 ```env
-VITE_API_URL=http://localhost:5000
+VITE_API_URL=http://localhost:5000/api
 ```
 
-Use your own environment values. Never commit actual secrets.
+Replace the example values with your own configuration.
 
-### Running the Application
+**Never commit actual credentials or environment secrets.**
 
-Start the backend in one terminal:
+### 5. Run the Application
+
+Start the backend:
 
 ```bash
 cd backend
@@ -149,19 +187,17 @@ cd frontend
 npm run dev
 ```
 
-The frontend will be available at:
+### 6. Access the Application
 
-`http://localhost:5173`
-
-The backend health endpoint will be available at:
-
-`http://localhost:5000/api/health`
-
-*Note: These are the current development setup instructions. Database connection and application features will be completed in subsequent development stages.*
+| Service | URL |
+|---|---|
+| Frontend | http://localhost:5173 |
+| Backend | http://localhost:5000 |
+| Health Check | http://localhost:5000/api/health |
 
 ## Documentation
 
-Detailed project documentation is maintained in the `docs/` directory.
+Detailed technical documentation is available in the `docs/` directory.
 
 - [Project Overview](docs/PROJECT_OVERVIEW.md)
 - [Requirements](docs/REQUIREMENTS.md)
@@ -174,30 +210,36 @@ Detailed project documentation is maintained in the `docs/` directory.
 
 ## Current Development Status
 
-- [x] Initial repository setup
-- [x] Frontend React + Vite setup
-- [x] Backend Express setup
-- [x] Initial backend health-check endpoint
-- [x] Project overview and requirements documentation
-- [x] System architecture and database design documentation
-- [ ] MongoDB integration
-- [ ] Authentication
-- [ ] Project management
-- [ ] OpenAPI specification management
-- [ ] API comparison engine
-- [ ] Consumer impact analysis
-- [ ] Comparison history and reports
-- [ ] Automated testing
-- [ ] Deployment
+| Module | Status |
+|---|---|
+| Repository and application setup | Complete |
+| MongoDB integration | Implemented |
+| Authentication and authorization | Implemented |
+| Project management | Implemented |
+| OpenAPI specification management | Implemented |
+| API comparison engine | Implemented |
+| Comparison reports | Implemented |
+| Migration suggestions | Implemented |
+| Consumer management | Implemented |
+| Consumer impact analysis | Implemented |
+| Comparison history | Implemented |
+| Dashboard integration | Implemented |
+| Settings and specifications pages | Implemented |
+| Authentication session restoration | Implemented |
+| Full integration testing | Pending |
+| Deployment | Pending |
 
 ## Scope and Limitations
 
-The initial version focuses on REST APIs described using OpenAPI specifications. Consumer impact analysis will be based on dependencies registered by users; it does not claim to discover actual runtime API usage automatically.
-
-Compatibility classifications are rule-based assessments and may require consumer-specific context.
+- The current implementation focuses on REST APIs described using OpenAPI specifications.
+- Consumer dependencies are registered manually by users. The application does not automatically discover actual runtime API usage.
+- Consumer impact analysis identifies potential impacts based on registered endpoint dependencies.
+- Compatibility classifications are rule-based assessments and may require additional context.
+- Migration suggestions are generated only for supported change types.
+- Advanced OpenAPI constructs and complex schema relationships may require further comparison-engine improvements.
 
 ## Author
 
-Developed by **Tejas D.**
+**Tejas D.**
 
 GitHub: [TejasD-13](https://github.com/TejasD-13)

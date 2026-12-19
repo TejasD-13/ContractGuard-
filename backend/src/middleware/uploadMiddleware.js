@@ -44,4 +44,4 @@ const upload = multer({
     }
 });
 
-export const uploadSpecification = upload.single("specification");
+export const uploadSpecification = upload.single("file");

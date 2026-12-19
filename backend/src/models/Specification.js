@@ -66,9 +66,15 @@ const specificationSchema = new mongoose.Schema(
 
 // Prevent duplicate versions within the same project
 
+// Prevent duplicate versions among active specifications only
 specificationSchema.index(
     { project: 1, version: 1 },
-    { unique: true }
+    {
+        unique: true,
+        partialFilterExpression: {
+            isActive: true
+        }
+    }
 );
 
 specificationSchema.index({ project: 1, createdAt: -1 });

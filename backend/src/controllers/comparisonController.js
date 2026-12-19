@@ -13,6 +13,10 @@ import {
     analyzeConsumerImpact
 } from "../services/impactAnalysisService.js";
 
+import {
+    generateMigrationSuggestions
+} from "../services/migrationSuggestionService.js";
+
 
 // Compare two specifications
 export const createComparison = async (req, res) => {
@@ -283,3 +287,65 @@ export const analyzeComparisonImpact = async (req, res) => {
     }
 };
 
+// Generate migration suggestions for a comparison
+export const getMigrationSuggestions = async (req, res) => {
+
+    try {
+
+        const { projectId, comparisonId } = req.params;
+
+        // Validate comparison ID
+        if (!mongoose.Types.ObjectId.isValid(comparisonId)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid comparison ID"
+            });
+        }
+
+        // Find comparison belonging to the requested project
+        const comparison = await Comparison.findOne({
+            _id: comparisonId,
+            project: projectId
+        });
+
+        if (!comparison) {
+            return res.status(404).json({
+                success: false,
+                message: "Comparison not found"
+            });
+        }
+
+        // Generate migration suggestions
+        const result = generateMigrationSuggestions(
+            comparison.changes
+        );
+
+        return res.status(200).json({
+
+            success: true,
+
+            message: "Migration suggestions generated successfully",
+
+            comparison: {
+                id: comparison._id,
+                oldVersion: comparison.oldVersion,
+                newVersion: comparison.newVersion,
+                compatibility: comparison.compatibility
+            },
+
+            migrationReport: result
+
+        });
+
+    } catch (error) {
+
+        console.error("Migration suggestions error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Failed to generate migration suggestions"
+        });
+
+    }
+
+};
