@@ -153,3 +153,93 @@ The following indexes are planned:
 - Timestamps will be enabled where appropriate.
 - Sensitive user information will not be included in API responses.
 - The exact schema implementation may evolve as application requirements are implemented.
+
+
+
+## Consumer Collection
+
+The Consumer collection stores information about applications and services that depend on APIs managed within a ContractGuard project.
+
+Each consumer belongs to a project and maintains a list of API endpoints consumed by that application.
+
+### Consumer Schema
+
+| Field | Data Type | Description |
+|---|---|---|
+| project | ObjectId | Reference to the associated Project |
+| name | String | Unique consumer name within a project |
+| description | String | Description of the consuming application |
+| team | String | Team responsible for the consumer |
+| contactEmail | String | Contact email for the consumer |
+| environment | String | Deployment environment |
+| consumedEndpoints | Array | List of API endpoint dependencies |
+| isActive | Boolean | Indicates whether the consumer is active |
+| registeredBy | ObjectId | Reference to the user who registered the consumer |
+| createdAt | Date | Record creation timestamp |
+| updatedAt | Date | Last modification timestamp |
+
+### Consumed Endpoint Structure
+
+Each entry in the `consumedEndpoints` array contains:
+
+| Field | Data Type | Description |
+|---|---|---|
+| path | String | API endpoint path |
+| method | String | HTTP method used by the consumer |
+
+Supported HTTP methods:
+
+- GET
+- POST
+- PUT
+- PATCH
+- DELETE
+- OPTIONS
+- HEAD
+
+### Supported Environments
+
+- DEVELOPMENT
+- STAGING
+- PRODUCTION
+
+### Relationships
+
+**Project → Consumer**
+
+One project can have multiple registered consumers.
+
+Each consumer belongs to exactly one project.
+
+**User → Consumer**
+
+The `registeredBy` field references the user who registered the consumer.
+
+### Indexes
+
+The Consumer collection uses the following indexes:
+
+| Index | Purpose |
+|---|---|
+| `{ project: 1, name: 1 }` | Enforces unique consumer names within a project |
+| `{ project: 1, isActive: 1 }` | Improves retrieval of active consumers belonging to a project |
+
+### Soft Deletion
+
+Consumers are not permanently removed during normal deletion.
+
+Instead, the `isActive` field is set to `false`.
+
+This preserves the consumer record while excluding it from active impact analysis.
+
+### Consumer Impact Analysis
+
+During impact analysis:
+
+1. ContractGuard retrieves active consumers associated with the project.
+2. It compares their registered endpoint dependencies against the changes stored in a Comparison document.
+3. It identifies matching breaking and potentially breaking changes.
+4. It calculates the risk level for each affected consumer.
+5. It generates an impact report.
+
+The Consumer collection therefore provides the dependency information required for impact analysis without automatically inspecting consumer application source code.

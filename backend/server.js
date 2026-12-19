@@ -7,18 +7,31 @@ import projectRoutes from "./src/routes/projectRoutes.js"
 import specificationRoutes from "./src/routes/specificationRoutes.js";
 import multer from "multer";
 
+import comparisonRoutes from "./src/routes/comparisonRoutes.js";
+import consumerRoutes from "./src/routes/consumerRoutes.js";
+
 dotenv.config();
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 // authenication route
 app.use("/api/auth", authRoutes);
 
 app.use("/api/projects", projectRoutes);
 app.use("/api/projects/:projectId/specifications", specificationRoutes);
+app.use(
+    "/api/projects/:projectId/comparisons",
+    comparisonRoutes
+);
+
+app.use(
+    "/api/projects/:projectId/consumers",
+    consumerRoutes
+);
 
 
 app.use((error, req, res, next) => {

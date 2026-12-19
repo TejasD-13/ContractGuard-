@@ -1,0 +1,19 @@
+{
+    "openapi": "3.0.3",
+    "info": {
+        "title": "ContractGuard Test API",
+        "version": "v3"
+    },
+    "paths": {
+        "/orders": {
+            "post": {
+                "summary": "Create an order",
+                "responses": {
+                    "200": {
+                        "description": "Order created"
+                    }
+                }
+            }
+        }
+    }
+}

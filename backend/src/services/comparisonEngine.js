@@ -495,3 +495,308 @@ export const compareRequestCompatibility = (oldSpec, newSpec) => {
     };
 
 };
+
+// Compare response schema properties recursively
+const compareResponseSchemaProperties = (
+    oldSchema,
+    newSchema,
+    path,
+    changes
+) => {
+    if (!oldSchema || !newSchema) return;
+
+    const oldProperties = oldSchema.properties || {};
+    const newProperties = newSchema.properties || {};
+
+    const oldRequired = oldSchema.required || [];
+
+    // Detect added response properties
+    for (const property of Object.keys(newProperties)) {
+
+        if (!Object.hasOwn(oldProperties, property)) {
+
+            changes.push({
+                type: "RESPONSE_PROPERTY_ADDED",
+                severity: "NON_BREAKING",
+                path,
+                property,
+                message: `Response property '${property}' was added`
+            });
+
+        }
+    }
+
+    // Detect removed response properties
+    for (const property of Object.keys(oldProperties)) {
+
+        if (!Object.hasOwn(newProperties, property)) {
+
+            const wasRequired = oldRequired.includes(property);
+
+            changes.push({
+                type: "RESPONSE_PROPERTY_REMOVED",
+                severity: wasRequired
+                    ? "BREAKING"
+                    : "POTENTIALLY_BREAKING",
+                path,
+                property,
+                message: `Response property '${property}' was removed`
+            });
+
+        }
+    }
+
+    // Compare common properties
+    for (const property of Object.keys(oldProperties)) {
+
+        if (!Object.hasOwn(newProperties, property)) continue;
+
+        const oldProperty = oldProperties[property];
+        const newProperty = newProperties[property];
+
+        // Detect type changes
+        if (
+            oldProperty.type &&
+            newProperty.type &&
+            oldProperty.type !== newProperty.type
+        ) {
+
+            changes.push({
+                type: "RESPONSE_PROPERTY_TYPE_CHANGED",
+                severity: "POTENTIALLY_BREAKING",
+                path,
+                property,
+                oldType: oldProperty.type,
+                newType: newProperty.type,
+                message: `Response property '${property}' changed type from ${oldProperty.type} to ${newProperty.type}`
+            });
+
+        }
+
+        // Compare nested objects
+        if (
+            oldProperty.type === "object" &&
+            newProperty.type === "object"
+        ) {
+
+            compareResponseSchemaProperties(
+                oldProperty,
+                newProperty,
+                `${path}.${property}`,
+                changes
+            );
+
+        }
+
+    }
+
+};
+
+// Compare responses for an API operation
+const compareResponses = (
+    oldOperation,
+    newOperation,
+    path,
+    method,
+    changes
+) => {
+
+    const oldResponses = oldOperation.responses || {};
+    const newResponses = newOperation.responses || {};
+
+    // Detect removed status codes
+    for (const statusCode of Object.keys(oldResponses)) {
+
+        if (!Object.hasOwn(newResponses, statusCode)) {
+
+            changes.push({
+                type: "RESPONSE_STATUS_REMOVED",
+                severity: "BREAKING",
+                path,
+                method: method.toUpperCase(),
+                statusCode,
+                message: `Response status ${statusCode} was removed`
+            });
+
+        }
+
+    }
+
+    // Detect added status codes
+    for (const statusCode of Object.keys(newResponses)) {
+
+        if (!Object.hasOwn(oldResponses, statusCode)) {
+
+            changes.push({
+                type: "RESPONSE_STATUS_ADDED",
+                severity: "NON_BREAKING",
+                path,
+                method: method.toUpperCase(),
+                statusCode,
+                message: `Response status ${statusCode} was added`
+            });
+
+            continue;
+        }
+
+        const oldResponse = oldResponses[statusCode];
+        const newResponse = newResponses[statusCode];
+
+        const oldContent = oldResponse.content || {};
+        const newContent = newResponse.content || {};
+
+        const contentTypes = new Set([
+            ...Object.keys(oldContent),
+            ...Object.keys(newContent)
+        ]);
+
+        // Compare response content types
+        for (const contentType of contentTypes) {
+
+            const oldSchema = oldContent[contentType]?.schema;
+            const newSchema = newContent[contentType]?.schema;
+
+            if (!oldSchema && newSchema) {
+
+                changes.push({
+                    type: "RESPONSE_CONTENT_ADDED",
+                    severity: "NON_BREAKING",
+                    path,
+                    method: method.toUpperCase(),
+                    statusCode,
+                    contentType,
+                    message: `Response content type ${contentType} was added`
+                });
+
+                continue;
+            }
+
+            if (oldSchema && !newSchema) {
+
+                changes.push({
+                    type: "RESPONSE_CONTENT_REMOVED",
+                    severity: "POTENTIALLY_BREAKING",
+                    path,
+                    method: method.toUpperCase(),
+                    statusCode,
+                    contentType,
+                    message: `Response content type ${contentType} was removed`
+                });
+
+                continue;
+            }
+
+            if (oldSchema && newSchema) {
+
+                compareResponseSchemaProperties(
+                    oldSchema,
+                    newSchema,
+                    path,
+                    changes
+                );
+
+            }
+
+        }
+
+    }
+
+};
+
+
+// Compare response compatibility between two specifications
+export const compareResponseCompatibility = (oldSpec, newSpec) => {
+
+    const changes = [];
+
+    const oldEndpoints = extractEndpoints(oldSpec);
+    const newEndpoints = extractEndpoints(newSpec);
+
+    for (const path of Object.keys(oldEndpoints)) {
+
+        if (!newEndpoints[path]) continue;
+
+        for (const method of oldEndpoints[path]) {
+
+            if (!newEndpoints[path].includes(method)) continue;
+
+            const oldOperation = oldSpec.paths[path][method];
+            const newOperation = newSpec.paths[path][method];
+
+            compareResponses(
+                oldOperation,
+                newOperation,
+                path,
+                method,
+                changes
+            );
+
+        }
+
+    }
+
+    return {
+        totalChanges: changes.length,
+        changes
+    };
+
+};
+
+
+// Compare two complete OpenAPI specifications
+export const compareSpecifications = (oldSpec, newSpec) => {
+
+    // Run all three comparison modules
+    const endpointResult = compareEndpoints(oldSpec, newSpec);
+
+    const requestResult = compareRequestCompatibility(
+        oldSpec,
+        newSpec
+    );
+
+    const responseResult = compareResponseCompatibility(
+        oldSpec,
+        newSpec
+    );
+
+    // Combine all detected changes
+    const changes = [
+        ...endpointResult.changes,
+        ...requestResult.changes,
+        ...responseResult.changes
+    ];
+
+    // Calculate severity-wise summary
+    const summary = {
+        breaking: changes.filter(
+            change => change.severity === "BREAKING"
+        ).length,
+
+        nonBreaking: changes.filter(
+            change => change.severity === "NON_BREAKING"
+        ).length,
+
+        potentiallyBreaking: changes.filter(
+            change => change.severity === "POTENTIALLY_BREAKING"
+        ).length
+    };
+
+    // Determine overall compatibility
+    let compatibility = "BACKWARD_COMPATIBLE";
+
+    if (summary.breaking > 0) {
+        compatibility = "BREAKING";
+    } else if (summary.potentiallyBreaking > 0) {
+        compatibility = "POTENTIALLY_BREAKING";
+    }
+
+    return {
+        totalChanges: changes.length,
+        compatibility,
+        summary,
+        changes
+    };
+
+};
+
+

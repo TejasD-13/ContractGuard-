@@ -77,3 +77,58 @@ The platform will provide an organized dashboard, comparison reports, and API co
 The initial implementation focuses on REST APIs described using OpenAPI specifications.
 
 Advanced capabilities such as automated runtime monitoring and real-time production traffic analysis are outside the initial project scope.
+
+## Implementated Features
+
+
+## Consumer Registry and Impact Analysis
+
+ContractGuard includes a Consumer Registry that allows project owners to register applications and services that consume their APIs.
+
+Each consumer can maintain a list of API endpoints and HTTP methods it depends on, along with information about its responsible team and deployment environment.
+
+### Key Features
+
+- Register applications and services as API consumers.
+- Maintain consumer information and endpoint dependencies.
+- Retrieve and update registered consumers.
+- Soft-delete consumers without permanently removing their records.
+- Associate consumers with individual projects.
+- Identify consumers affected by breaking API changes.
+- Classify consumer impact as HIGH or MEDIUM risk.
+- Display affected endpoints and their corresponding API changes.
+
+### How It Works
+
+1. A user creates or selects a project.
+2. The user registers applications that consume the project's APIs.
+3. Each application declares its endpoint dependencies.
+4. The user compares two OpenAPI specification versions.
+5. ContractGuard identifies breaking and potentially breaking changes.
+6. The Impact Analysis module matches those changes against registered consumer dependencies.
+7. ContractGuard generates an impact report showing affected and unaffected consumers.
+
+### Example
+
+Suppose a project contains a registered consumer named `Products Dashboard`.
+
+Its dependencies include:
+
+- GET `/products`
+- GET `/orders`
+
+A new API version removes `/products` and removes the GET method from `/orders`.
+
+ContractGuard identifies both changes as breaking and reports Products Dashboard as a HIGH-risk consumer.
+
+### Implementation Details
+
+The module is implemented using:
+
+- MongoDB and Mongoose for consumer storage.
+- Express.js for REST API endpoints.
+- JWT authentication and project ownership middleware.
+- A rule-based impact analysis service.
+- Node.js built-in test runner for automated testing.
+
+**Limitation:** Consumer dependencies are manually registered. Impact analysis identifies potential impact based on declared dependencies and does not automatically inspect source code or verify runtime failures.
