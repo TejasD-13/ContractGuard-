@@ -31,3 +31,44 @@ Authorization: Bearer <JWT_TOKEN>
     "description": "E-commerce backend project",
     "owner": "MongoDB User ID"
 }
+
+## Specification Management APIs
+
+Base URL:
+`/api/projects/:projectId/specifications`
+
+All endpoints require JWT authentication.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/` | Upload OpenAPI specification |
+| GET | `/` | List specifications |
+| GET | `/:specId` | Get specification metadata |
+| GET | `/:specId/raw` | Get full OpenAPI document |
+| DELETE | `/:specId` | Soft-delete specification |
+
+### Upload Request
+
+Content-Type: multipart/form-data
+
+Fields:
+
+- specification: JSON or YAML file
+- version: ContractGuard version label
+
+Maximum file size: 5 MB.
+
+Supported OpenAPI versions: 3.0.x and 3.1.x.
+
+### Upload Response
+
+Returns specification metadata, including:
+
+- Specification ID
+- Project ID
+- ContractGuard version
+- OpenAPI version
+- API title
+- API document version
+- File format
+- File size
