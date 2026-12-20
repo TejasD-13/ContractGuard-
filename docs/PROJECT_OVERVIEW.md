@@ -182,13 +182,18 @@ The React frontend provides:
 - Dashboard with project and comparison statistics.
 - Project management interface.
 - Specification management interface.
-- API comparison interface.
-- Detailed comparison reports.
-- Migration suggestions.
-- Comparison history.
-- Consumer management.
-- Consumer impact analysis.
+- API comparison interface, detailed reports, migration suggestions, and history.
+- Consumer management and consumer impact analysis.
+- Pre-change Source Impact Analysis hub (`/analyses`), project workflow (`/projects/:projectId/analyses`) supporting both ZIP upload and GitHub branch import, live polling/cancellation, unified reports (`/projects/:projectId/analyses/:analysisId`), and paginated findings explorer.
 - Account settings.
+
+### 6.9 Pre-Change Source-Code Impact Analysis (Phases 2–4)
+
+- **Language scope:** Static AST analysis of JavaScript and TypeScript files (`.js`, `.jsx`, `.ts`, `.tsx`, `.mjs`, `.cjs`) using the TypeScript Compiler API. Uploaded or imported code is never executed.
+- **Ingestion paths:**
+  - Hardened ZIP upload (`sourceType: "ZIP_UPLOAD"`) with magic-byte validation, path-traversal/symlink/zip-bomb guards, isolated temp storage, and GridFS archive persistence.
+  - GitHub repository branch import (`sourceType: "GITHUB"`) for public repos and private repos using encrypted (AES-256-GCM) fine-grained read-only credentials or installation tokens (`GITHUB_TOKEN_ENCRYPTION_KEY`), reusing the same ZIP validation, extraction, and GridFS pipeline.
+- **Unified workflow:** Background worker-thread execution (`PENDING → PROCESSING → COMPLETED / FAILED / CANCELLED`), OpenAPI change-to-code correlation, consumer impact synthesis, migration suggestions, and paginated `AnalysisFinding` persistence.
 
 ## 7. Expected Outcome
 
@@ -206,10 +211,11 @@ Advanced capabilities such as automated runtime monitoring, real-time production
 
 ## 9. Known Limitations
 
+- Static analysis currently supports JavaScript/TypeScript files only and is single-file intra-procedural (no cross-file dataflow or runtime execution).
+- Correlation uses conservative `HIGH` / `MEDIUM` / `LOW` confidence levels; dynamic URLs, dynamic property keys, and ambiguous endpoints are flagged rather than overstated as confirmed impacts.
 - Consumer dependencies must be registered manually.
-- Impact analysis uses declared endpoint dependencies and exact path matching.
-- Comparison support for advanced OpenAPI schema constructs requires further improvement.
-- Migration suggestions are limited to supported predefined rules.
+- GitHub private repository access relies on user-supplied read-only credentials (`GITHUB_TOKEN_ENCRYPTION_KEY` required) and has been verified with local mock HTTP tests rather than live GitHub OAuth/App servers.
+- Migration suggestions are limited to predefined rules and do not modify specifications or application code automatically.
 - The platform does not verify actual runtime compatibility.
 
 ## 10. Future Enhancements

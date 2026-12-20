@@ -109,21 +109,77 @@ The tests cover endpoint detection, request compatibility, response compatibilit
 
 The current comparison engine has limitations that should be considered when interpreting results:
 
-- Advanced `$ref` resolution and comparison scenarios require further improvement.
-- Path-level parameters are not comprehensively handled.
-- Complex schema constructs such as `oneOf`, `anyOf`, and `allOf` require additional support.
-- Array-specific schema compatibility requires further improvement.
-- Advanced schema constraints are not comprehensively compared.
-- Exact path matching is used; semantically equivalent but differently represented paths may not match.
+- External `$ref` references (`http`, `https`, `file`, relative files) are intentionally rejected with structured warnings.
+- OpenAPI 3.1 `prefixItems` tuple schemas emit `UNSUPPORTED_PREFIX_ITEMS` and are not flattened.
+- Advanced schema constraints (`enum`, `pattern`, `minLength`, `additionalProperties`, `discriminator`, `not`, `if`/`then`/`else`) are not yet compared.
+- Duplicate/ambiguous normalized paths within a single specification emit `AMBIGUOUS_NORMALIZED_PATH` and only exact raw-path pairs are matched across specs.
+- Heuristic `renameCandidate` annotations are strictly uncertain (`isHeuristic: true`) and must be verified manually.
+- Newly emitted change types (e.g., `RESPONSE_PROPERTY_OPTIONAL`, `*_PROPERTY_NULLABILITY_CHANGED`, `*_COMPOSITION_CHANGED`, `PATH_TEMPLATE_PARAMETER_RENAMED`) fall into `unsupportedChanges` inside `migrationSuggestionService.js` until matching rules are added.
+- Circular, unresolved, or depth/ref-truncated subtrees are skipped rather than compared to avoid false property removals.
 
 These limitations mean that comparison results should be reviewed before using them as the sole basis for API compatibility decisions.
 
-## 7. Future Improvements
+## 7. OpenAPI Schema Resolver (Phase 3, Batch 3.4.1)
 
-Potential improvements include:
+A standalone, non-mutating OpenAPI schema resolver and normalizer is implemented at:
 
-1. More comprehensive OpenAPI reference resolution.
-2. Support for advanced schema composition.
-3. Improved array and nested object compatibility analysis.
-4. More complete parameter compatibility checks.
-5. Expanded test coverage for complex OpenAPI specifications.
+`backend/src/services/codeAnalysis/correlation/schemaResolver.js`
+
+As of Batch 3.4.2, `comparisonEngine.js` reuses `createSchemaResolver()` (separate instances per specification) and `ARRAY_ELEMENT_SEGMENT`.
+
+### Public Exports
+- `ARRAY_ELEMENT_SEGMENT` — Frozen `{ kind: "ARRAY_ELEMENT", name: null, placeholder: "[]" }` path segment used consistently across array traversals.
+- `decodeJsonPointer(ref)` — Validates local RFC 6901 pointers (`#` and `#/...`), percent-decodes segments, and unescapes `~1` → `/` before `~0` → `~`. Rejects `http://`, `https://`, `file://`, `ftp://`, `data:`, protocol-relative `//`, and non-`#` external references (`EXTERNAL_REF_REJECTED`).
+- `resolveLocalRef(spec, ref)` — Resolves decoded local pointers against `spec` using `Object.hasOwn()` at every step and array bounds checks (never fetches external resources or traverses prototypes).
+- `normalizeSchemaType(schema)` — Normalizes OpenAPI 3.0 `nullable: true`, OpenAPI 3.1 `type` arrays (including `"null"`), scalar `"null"`, and implicit objects (when `properties` exists without `type`).
+- `normalizeSchema(schema, options)` — Returns strictly JSON-safe `{ schema, warnings, metadata }`.
+  - Options: `{ spec, maxDepth, maxRefExpansions, signal, pathSegments, startDepth }`.
+  - Limits validated via `resolvePositiveLimit()` against frozen `CODE_ANALYSIS_LIMITS` (`MAX_OPENAPI_SCHEMA_DEPTH: 16`, `MAX_OPENAPI_REF_EXPANSIONS: 1000`; `MAX_CORRELATIONS_PER_RUN: 5000` and `MAX_PATHS_PER_MATCH_INDEX: 2000` are also reserved for subsequent Batch 3.4 sub-batches).
+  - Circular protection tracks both active `$ref` pointer strings and active raw object references on the current recursion path so cycles terminate safely (`CIRCULAR_SCHEMA_REFERENCE`) while repeated non-cyclic references resolve normally.
+  - `allOf` merges compatible object properties and unions `required` arrays, emitting `ALL_OF_TYPE_CONFLICT` / `ALL_OF_PROPERTY_TYPE_CONFLICT` warnings on incompatible scalar types.
+  - `oneOf` and `anyOf` retain separate indexed branches (`{ branchIndex, ref, schema }`) without flattening.
+  - Arrays normalize `items` using `ARRAY_ELEMENT_SEGMENT`; `prefixItems` tuple schemas are not flattened and emit `UNSUPPORTED_PREFIX_ITEMS`.
+  - Uses `Object.defineProperty()` when building output `properties` objects so arbitrary keys (e.g., `__proto__`) remain own data properties and serialize cleanly with `JSON.stringify()`.
+- `createSchemaResolver(spec, defaultOptions)` — Returns `{ resolveRef, normalize }` bound to a specification document and pre-validated limits.
+
+### Structured Warning Codes
+- `EXTERNAL_REF_REJECTED`
+- `INVALID_JSON_POINTER`
+- `MISSING_REF_TARGET`
+- `CIRCULAR_SCHEMA_REFERENCE`
+- `MAX_SCHEMA_DEPTH_EXCEEDED`
+- `REF_EXPANSION_LIMIT_EXCEEDED`
+- `UNSUPPORTED_PREFIX_ITEMS`
+- `ALL_OF_TYPE_CONFLICT` / `ALL_OF_PROPERTY_TYPE_CONFLICT`
+
+### Unsupported Cases (Batch 3.4.1)
+- External `$ref` fetching (`http`, `https`, `file`, relative external files).
+- OpenAPI 3.1 `prefixItems` tuple flattening (emits warning only).
+- Full schema-constraint normalization (e.g., `enum`, `pattern`, `minLength`, `additionalProperties`, `discriminator`, `not`, `if`/`then`/`else`).
+- Integration into `comparisonEngine.js`, endpoint/property correlation, and persistence (deferred to later Batch 3.4 sub-batches).
+
+### Schema Resolver Tests
+```powershell
+Set-Location D:\Frigga_Cloud_assessment\backend
+node --test test-specs/codeAnalysis/schemaResolver.test.js
+```
+
+## 8. Enriched Comparison Engine (Phase 3, Batch 3.4.2)
+
+- **Endpoint normalization & ambiguity:** `buildPathIndex()` collapses duplicate slashes, trims trailing slashes, normalizes `{param}` names to positional `{}` placeholders, respects `MAX_PATHS_PER_MATCH_INDEX`, preserves raw paths, and emits `AMBIGUOUS_NORMALIZED_PATH` warnings on duplicates within a spec. Parameter-name changes emit `PATH_TEMPLATE_PARAMETER_RENAMED` (`NON_BREAKING`) with `oldPath`, `newPath`, `oldValue`, and `newValue`.
+- **Immutable `change.path` & full metadata:** `change.path` always holds the endpoint path. Operation-scoped changes always carry `method`. Deterministic SHA-256 `changeId` (`chg_<16hex>`), `direction`, `propertyPath`, `normalizedPropertyPath`, `propertySegments`, `oldValue`, `newValue`, `statusCode`, `contentType`, and `compositionContext` are attached additively while preserving every legacy field.
+- **Schema resolver integration:** Separate `createSchemaResolver()` instances resolve local `$ref`s for schemas, parameters, request bodies, and responses, rejecting external references with warnings. `diffNormalizedSchemas()` compares implicit objects, `items` arrays (`ARRAY_ELEMENT_SEGMENT`), `allOf` merged objects, separate `oneOf`/`anyOf` branches (never flattened), type sets, nullability, and required flips (response required → optional is `POTENTIALLY_BREAKING`). Circular, unresolved, and truncated subtrees are skipped to prevent false removals.
+- **Path-item parameters:** Path-level parameters are merged with operation-level overrides keyed by `in:name`.
+- **Heuristic rename candidates:** `annotateRenameCandidates()` preserves original removal and addition records and attaches `renameCandidate: { property, propertyPath, isHeuristic: true, confidence, reasons }` only within the exact same `(direction, path, method, statusCode, contentType, parentPropertyPath, compositionContext)` scope when types are compatible and names match strongly.
+- **`Comparison` model:** `backend/src/models/Comparison.js` now defines optional `newSpecification` (`ObjectId` ref to `Specification`), keeping legacy documents valid.
+- **Verification:**
+  ```powershell
+  Set-Location D:\Frigga_Cloud_assessment\backend
+  node --test test-specs/comparisonEngine.test.js test-specs/requestCompatibility.test.js test-specs/responseCompatibility.test.js test-specs/unifiedComparison.test.js test-specs/impactAnalysisService.test.js test-specs/migrationSuggestionService.test.js test-specs/comparisonEngineEnriched.test.js
+  ```
+
+## 9. Future Improvements
+
+1. Add `migrationSuggestionService.js` rules for newly emitted change types (`RESPONSE_PROPERTY_OPTIONAL`, `*_PROPERTY_NULLABILITY_CHANGED`, `*_COMPOSITION_CHANGED`, `PATH_TEMPLATE_PARAMETER_RENAMED`).
+2. Support additional schema constraints (`enum`, `additionalProperties`, `discriminator`, `prefixItems`).
+3. Implement endpoint/property source-code correlation (Batch 3.4.3+).

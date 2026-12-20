@@ -197,6 +197,60 @@ const MIGRATION_RULES = {
             "Check whether an alternative content type is available.",
             "Test response handling."
         ]
+    },
+
+    RESPONSE_PROPERTY_OPTIONAL: {
+        title: "Guard against missing response property",
+        description: "A previously required response property is now optional and may be omitted by the API.",
+        actions: [
+            "Add null/undefined checks before accessing the property in client code.",
+            "Provide safe fallback defaults where the UI or business logic expects a value.",
+            "Update TypeScript types or response validation schemas to mark the field optional.",
+            "Test response handling when the property is omitted."
+        ]
+    },
+
+    REQUEST_PROPERTY_NULLABILITY_CHANGED: {
+        title: "Review request property nullability change",
+        description: "Whether null values are accepted for this request property has changed.",
+        actions: [
+            "Check whether null values are now rejected (breaking) or newly permitted.",
+            "Ensure clients do not send null when the property is no longer nullable.",
+            "Update request validation schemas and TypeScript types.",
+            "Test requests with and without null values as applicable."
+        ]
+    },
+
+    RESPONSE_PROPERTY_NULLABILITY_CHANGED: {
+        title: "Guard against response property nullability change",
+        description: "Whether null values may be returned for this response property has changed.",
+        actions: [
+            "Add null guards before dereferencing or formatting the response property if it became nullable.",
+            "Update TypeScript types and client response models to match the new nullability contract.",
+            "Test client rendering and parsing when the property is null."
+        ]
+    },
+
+    REQUEST_COMPOSITION_CHANGED: {
+        title: "Review request schema composition change",
+        description: "One or more oneOf/anyOf/allOf alternatives in the request schema changed. Manual review is required because valid payloads may be ambiguous.",
+        actions: [
+            "Inspect the added, removed, or modified composition branches in the proposed OpenAPI specification.",
+            "Verify every request payload shape sent by clients still satisfies at least one valid branch.",
+            "Update client-side union types, discriminators, and validation rules accordingly.",
+            "Test representative payloads for each supported branch."
+        ]
+    },
+
+    RESPONSE_COMPOSITION_CHANGED: {
+        title: "Review response schema composition change",
+        description: "One or more oneOf/anyOf/allOf alternatives in the response schema changed. Manual review is required because consumer handling depends on runtime variants.",
+        actions: [
+            "Inspect the added, removed, or modified composition branches in the proposed OpenAPI specification.",
+            "Update client response narrowing, switch/discriminator handling, and fallback branches.",
+            "Update TypeScript union types and runtime response validators.",
+            "Test response parsing against each possible variant."
+        ]
     }
 
 };

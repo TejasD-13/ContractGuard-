@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import Project from "../models/Project.js";
+import { defaultAnalysisExecutionManager } from "../services/analysis/analysisExecutionManager.js";
 
 // CREATE PROJECT
 export const createProject = async (req, res) => {
@@ -77,6 +78,12 @@ export const getProjectById = async (req, res) => {
             });
         }
 
+        try {
+            await defaultAnalysisExecutionManager.cancelProjectRuns(project._id);
+        } catch (cancelError) {
+            console.error("Failed to cancel active project analyses during project deletion:", cancelError);
+        }
+
         return res.status(200).json({
             success: true,
             project
@@ -126,6 +133,12 @@ export const updateProject = async (req, res) => {
             });
         }
 
+        try {
+            await defaultAnalysisExecutionManager.cancelProjectRuns(project._id);
+        } catch (cancelError) {
+            console.error("Failed to cancel active project analyses during project deletion:", cancelError);
+        }
+
         return res.status(200).json({
             success: true,
             message: "Project updated successfully",
@@ -165,6 +178,12 @@ export const deleteProject = async (req, res) => {
                 success: false,
                 message: "Project not found"
             });
+        }
+
+        try {
+            await defaultAnalysisExecutionManager.cancelProjectRuns(project._id);
+        } catch (cancelError) {
+            console.error("Failed to cancel active project analyses during project deletion:", cancelError);
         }
 
         return res.status(200).json({

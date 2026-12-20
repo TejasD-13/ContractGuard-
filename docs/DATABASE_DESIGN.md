@@ -191,6 +191,66 @@ Instead, the `isActive` field is set to `false`.
 
 Inactive consumers are excluded from active consumer retrieval and impact analysis.
 
+### 2.6 SourceArtifacts
+
+Stores metadata for ingested source code archives (currently `ZIP_UPLOAD`; schema reserves `GITHUB` for future integration). Validated ZIP archives are stored in MongoDB GridFS bucket `sourceArchives` (`sourceArchives.files` / `sourceArchives.chunks`) rather than embedded in documents or left in temporary disk directories.
+
+| Field | Type | Description |
+|---|---|---|
+| `_id` | ObjectId | Unique artifact identifier |
+| `project` | ObjectId | Reference to Projects |
+| `sourceType` | String | `ZIP_UPLOAD` or `GITHUB` |
+| `status` | String | `READY`, `DELETING`, `FAILED`, or `DELETED` |
+| `label` | String | Artifact label (max 100 chars) |
+| `version` | String | Optional version label (max 50 chars; omitted when unset) |
+| `originalFileName` | String | Sanitized archive basename |
+| `compressedSizeBytes` | Number | Uploaded compressed ZIP size |
+| `archiveSha256` | String | Lowercase SHA-256 hex digest of the validated ZIP |
+| `extractedFileCount` | Number | Number of extracted files |
+| `extractedDirectoryCount` | Number | Number of extracted directories |
+| `totalExtractedBytes` | Number | Cumulative uncompressed size of extracted files |
+| `sourceFileCount` | Number | Count of analyzable JS/TS files (excluding build/vendor directories) |
+| `languageSummary` | Object | Counts for `js`, `jsx`, `ts`, `tsx`, `mjs`, `cjs` |
+| `extractedFiles` | String[] | Normalized relative POSIX file paths (`select: false` on list endpoints) |
+| `storage` | Object | `{ backend: "GRIDFS", key: "<ObjectId>" }` (`select: false`, stripped from JSON responses) |
+| `uploadedBy` | ObjectId | Reference to Users |
+| `isActive` | Boolean | Soft-delete flag |
+| `createdAt` | Date | Upload date |
+| `updatedAt` | Date | Last update date |
+
+### 2.7 AnalysisRuns (Phase 4 — Batches 4.1 & 4.2)
+
+Stores lifecycle metadata, summary statistics, bounded warnings/diagnostics, and failure state for unified pre-change impact analysis runs. **Unbounded correlation findings are intentionally NOT embedded inside `AnalysisRun`** (they reside in `AnalysisFindings` below, written idempotently by `analysisFindingPersistence.js` in bounded batches of `500` with rollback on batch failure).
+
+| Field | Type | Description |
+|---|---|---|
+| `_id` | ObjectId | Unique analysis run identifier |
+| `project` | ObjectId | Reference to Projects |
+| `sourceArtifact` | ObjectId | Reference to SourceArtifacts |
+| `oldSpecification` | ObjectId | Reference to existing Specification |
+| `newSpecification` | ObjectId | Reference to proposed Specification |
+| `comparison` | ObjectId | Optional reference to Comparisons (Batch 4.2) |
+| `requestedBy` | ObjectId | Reference to Users |
+| `sourceLabel` / `sourceVersion` | String | Snapshot metadata from SourceArtifact |
+| `oldVersion` / `newVersion` | String | Snapshot version labels from Specifications |
+| `status` | String | `PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`, or `CANCELLED` |
+| `options` | Object | Bounded analysis flags (`includeNonBreaking`, `includeNon2xxStatuses`, `allowUndeclaredApiPrefix`, `includeDeclarationFiles`, `basePaths`) |
+| `startedAt` / `completedAt` / `cancelledAt` | Date | Lifecycle timestamps |
+| `durationMs` | Number | Elapsed processing duration |
+| `summary` | Object | Counts across changes, files, correlations, confidences, severities, and classifications |
+| `affectedFiles` | String[] | Relative POSIX file paths (capped at `500`) |
+| `warnings` / `diagnostics` | Array | Bounded structured entries (capped at `200` each) |
+| `failure` | Object | Sanitized `{ code, message, stage, occurredAt, recoverable }` |
+| `metadata` | Object | Truncation flags, `declaredBasePaths`, `workerTimeoutMs`, `sourceArchiveSha256` |
+
+### 2.8 AnalysisFindings (Phase 4 — Batch 4.1 Foundation)
+
+Stores individual analysis records emitted by an `AnalysisRun` (`CORRELATION`, `EXPLICIT_ROOT_CANDIDATE`, `UNRESOLVED_REFERENCE`, `OUT_OF_SCOPE_CHANGE`, `UNMATCHED_CHANGE`) with indexed scalar fields (`analysisRun`, `project`, `recordKind`, `confidenceRank`, `severityRank`, `filePath`, `endpoint`, `method`, `propertyPath`) and JSON-safe `payload`.
+
+### 2.9 GitHubConnections (Phase 4 — Batch 4.6)
+
+Stores optional project-scoped GitHub credentials for private repository listing and archive imports. `encryptedToken` (`{ ciphertext, iv, authTag, keyVersion }`, AES-256-GCM) is marked `select: false` and stripped in `toJSON` / `toObject` transforms and `serializeGitHubConnection()`. `SourceArtifact` also stores optional `githubMetadata` (`owner`, `repo`, `fullName`, `branch`, `commitSha`, `archiveUrl`, `visibility`, `importedAt`) for `sourceType: "GITHUB"` records.
+
 ## 3. Entity Relationships
 
 ```text
@@ -240,6 +300,15 @@ The implemented indexes include:
 | Consumers | `{ project: 1, name: 1 }` (unique) | Enforces project-level consumer name uniqueness |
 | Consumers | `{ project: 1, isActive: 1 }` | Supports active consumer retrieval |
 | Specifications | `{ project: 1, version: 1 }` (partial unique) | Enforces uniqueness among active specification versions |
+| SourceArtifacts | `{ project: 1, createdAt: -1 }` | Supports project artifact history listing |
+| SourceArtifacts | `{ project: 1, isActive: 1 }` | Supports active artifact retrieval |
+| SourceArtifacts | `{ project: 1, label: 1, version: 1 }` (partial unique where `isActive: true` and `version` is a string) | Enforces versioned artifact uniqueness while permitting unversioned uploads and version reuse after soft-delete |
+| AnalysisRuns | `{ project: 1, createdAt: -1 }` | Supports project analysis history listing |
+| AnalysisRuns | `{ project: 1, status: 1, createdAt: -1 }` | Supports filtering runs by status |
+| AnalysisRuns | `{ project: 1, sourceArtifact: 1, oldSpecification: 1, newSpecification: 1, status: 1 }` | Detects duplicate in-flight (`PENDING`/`PROCESSING`) runs |
+| AnalysisRuns | `{ status: 1, startedAt: 1 }` | Supports stale `PROCESSING` recovery |
+| AnalysisFindings | `{ analysisRun: 1, recordKind: 1, confidenceRank: -1, severityRank: -1, filePath: 1 }` | Supports paginated, ranked findings retrieval |
+| AnalysisFindings | `{ project: 1, analysisRun: 1, filePath: 1 }` | Supports project-scoped file filtering |
 
 Other query indexes should be documented according to their actual Mongoose schema definitions.
 

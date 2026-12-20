@@ -72,6 +72,31 @@ The tests cover API specification comparison, request and response compatibility
 | Invalid changes input | Reject invalid input |
 | Empty changes input | Return empty suggestions |
 
+### 2.6 Source Ingestion, Code Analysis & Unified Pipeline (Phases 2–4)
+
+In addition to the legacy comparison tests, the backend includes `node:test` suites covering:
+- `backend/test-specs/source/` (6 suites): `tempStorage.test.js`, `sourceUploadMiddleware.test.js`, `zipValidator.test.js`, `zipExtractor.test.js`, `sourceCodeIngestion.test.js`, `githubIntegration.test.js` (Batch 4.6 credential encryption, owner/repo/branch validation, mock GitHub API public/private import, redirect & size limits, malicious ZIP rejection, and Phase 4 pipeline compatibility).
+- `backend/test-specs/codeAnalysis/` (15 suites): `sourceFileClassifier.test.js`, `astParser.test.js`, `astTraverser.test.js`, `sourceFileLoader.test.js`, `urlExpressionAnalyzer.test.js`, `clientBindingCollector.test.js`, `apiCallExtractor.test.js`, `memberAccessAnalyzer.test.js`, `destructuringAnalyzer.test.js`, `responseBindingCollector.test.js`, `propertyReferenceExtractor.test.js`, `schemaResolver.test.js`, `endpointMatcher.test.js`, `propertyPathMatcher.test.js`, `changeCodeCorrelator.test.js`.
+- `backend/test-specs/comparisonEngineEnriched.test.js`: enriched comparison engine & optional `newSpecification` regression tests.
+- `backend/test-specs/analysis/` (4 suites): `analysisFoundation.test.js` (Batch 4.1), `analysisPipeline.test.js` (Batch 4.2 end-to-end GridFS → ZIP → AST → correlation → `AnalysisFinding` persistence), `analysisApi.test.js` (Batch 4.3 HTTP endpoints, auth/ownership, pagination/filters, cancellation, and startup stale-run recovery), and `unifiedReport.test.js` (Batch 4.4 consumer/migration synthesis, `changeId` linking, bounded truncation, and API integration).
+
+Run the Phase 4 analysis suites from `backend/`:
+
+```powershell
+node --test test-specs/analysis/analysisFoundation.test.js test-specs/analysis/analysisPipeline.test.js test-specs/analysis/analysisApi.test.js test-specs/analysis/unifiedReport.test.js
+```
+
+### 2.7 Frontend Build & Lint Verification (Batch 4.5)
+
+Run from `frontend/`:
+
+```powershell
+npm run build
+npm run lint
+```
+
+Covers the React Router routes (`/analyses`, `/projects/:projectId/analyses`, `/projects/:projectId/analyses/:analysisId`), `sourceCodeService.js`, `analysisService.js`, `AnalysisHub.jsx`, `ProjectAnalyses.jsx`, and `AnalysisReport.jsx`.
+
 ## 3. Running Automated Tests
 
 Run the complete backend test suite from the backend directory:
@@ -84,17 +109,17 @@ The command executes the available Node.js test files.
 
 ## 4. Latest Automated Test Results
 
-The latest recorded execution produced the following results:
+The latest recorded execution across all 32 backend test files produced the following results:
 
 | Metric | Result |
 |---|---:|
-| Total tests | 39 |
-| Passed | 39 |
+| Total tests | 259 |
+| Passed | 256 |
 | Failed | 0 |
-| Skipped | 0 |
+| Skipped | 3 (Windows symlink `EPERM` environment skips) |
 | Cancelled | 0 |
 
-**Status: All 39 backend tests passed.**
+**Status: All 256 runnable backend tests passed (exit 0).**
 
 The execution completed successfully.
 
