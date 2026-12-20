@@ -25,6 +25,9 @@ import ComparisonHistory from "./pages/comparison/ComparisonHistory.jsx";
 import Consumers from "./pages/consumers/Consumers.jsx";
 import Specifications from "./pages/specifications/Specifications.jsx";
 import Settings from "./pages/settings/Settings.jsx";
+import AnalysisHub from "./pages/analysis/AnalysisHub.jsx";
+import ProjectAnalyses from "./pages/analysis/ProjectAnalyses.jsx";
+import AnalysisReport from "./pages/analysis/AnalysisReport.jsx";
 
 function ProtectedRoute({ children }) {
     const isAuthenticated = useAuthStore(
@@ -96,6 +99,18 @@ function App() {
                     <Route
                         path="/projects/:projectId"
                         element={<ProjectDetails />}
+                    />
+
+                    <Route path="/analyses" element={<AnalysisHub />} />
+
+                    <Route
+                        path="/projects/:projectId/analyses"
+                        element={<ProjectAnalyses />}
+                    />
+
+                    <Route
+                        path="/projects/:projectId/analyses/:analysisId"
+                        element={<AnalysisReport />}
                     />
 
                     <Route path="/comparisons" element={<Comparisons />} />

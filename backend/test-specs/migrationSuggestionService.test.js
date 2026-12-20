@@ -220,3 +220,64 @@ test("Should return empty suggestions for empty changes", () => {
     assert.deepEqual(result.suggestions, []);
 
 });
+
+
+// Test 11: Response property optional, nullability, composition, and non-breaking path param rename
+test("Should generate suggestions for optional response properties, nullability, and composition changes", () => {
+    const changes = [
+        {
+            type: "RESPONSE_PROPERTY_OPTIONAL",
+            severity: "POTENTIALLY_BREAKING",
+            path: "/products",
+            method: "GET",
+            property: "category"
+        },
+        {
+            type: "RESPONSE_PROPERTY_NULLABILITY_CHANGED",
+            severity: "POTENTIALLY_BREAKING",
+            path: "/products",
+            method: "GET",
+            property: "description"
+        },
+        {
+            type: "REQUEST_PROPERTY_NULLABILITY_CHANGED",
+            severity: "BREAKING",
+            path: "/products",
+            method: "POST",
+            property: "name"
+        },
+        {
+            type: "RESPONSE_COMPOSITION_CHANGED",
+            severity: "POTENTIALLY_BREAKING",
+            path: "/orders",
+            method: "GET"
+        },
+        {
+            type: "REQUEST_COMPOSITION_CHANGED",
+            severity: "BREAKING",
+            path: "/orders",
+            method: "POST"
+        },
+        {
+            type: "PATH_TEMPLATE_PARAMETER_RENAMED",
+            severity: "NON_BREAKING",
+            path: "/products/{productId}",
+            method: "GET"
+        }
+    ];
+
+    const result = generateMigrationSuggestions(changes);
+
+    assert.equal(result.totalSuggestions, 5);
+    assert.equal(result.totalUnsupportedChanges, 0);
+    assert.deepEqual(
+        result.suggestions.map((s) => s.changeType),
+        [
+            "RESPONSE_PROPERTY_OPTIONAL",
+            "RESPONSE_PROPERTY_NULLABILITY_CHANGED",
+            "REQUEST_PROPERTY_NULLABILITY_CHANGED",
+            "RESPONSE_COMPOSITION_CHANGED",
+            "REQUEST_COMPOSITION_CHANGED"
+        ]
+    );
+});

@@ -197,7 +197,29 @@ The application implements:
 - Soft deletion for specifications and consumers.
 - Error handling within application controllers and middleware.
 
-## 11. Deployment Architecture
+## 11. Pre-Change Source-Code Impact Analysis (Phase 4 — Batches 4.1–4.4)
+
+Implemented backend workflow (frontend UI and GitHub integration remain out of scope):
+
+- **Persistence:** `backend/src/models/AnalysisRun.js` tracks run lifecycle (`PENDING → PROCESSING → COMPLETED / FAILED / CANCELLED`), timestamps, summary statistics, bounded warnings/diagnostics, and sanitized failure metadata. Full correlation findings are separated into `backend/src/models/AnalysisFinding.js` (`analysisFindingPersistence.js`) using idempotent replace-and-batch `insertMany` (with partial-batch rollback) to avoid MongoDB's 16 MB BSON limit and enable pagination.
+- **Configuration:** `backend/src/config/analysisConfig.js` defines frozen status transitions and resource limits (`MAX_CONCURRENT_WORKERS: 2`, `MAX_QUEUED_RUNS: 10`, `WORKER_TIMEOUT_MS: 60000`, `WORKER_MAX_OLD_GEN_MB: 256`, `STALE_PROCESSING_MS: 300000`, plus storage caps). No Redis/BullMQ or external queue infrastructure is required at this stage.
+- **Lifecycle Service:** `backend/src/services/analysis/analysisRunService.js` provides project-scoped run creation (verifying active `READY` `SourceArtifact` and distinct active `Specification` records), atomic `findOneAndUpdate` status transitions, duplicate in-flight protection, failure message path redaction, and stale `PROCESSING` recovery.
+- **End-to-End Pipeline:** `backend/src/services/analysis/analysisPipelineService.js` (`executeAnalysisRun`, `startAndExecuteAnalysisRun`) orchestrates:
+  1. `PENDING → PROCESSING` claim.
+  2. Project-scoped lookup of `SourceArtifact` (`READY`, `GRIDFS`) and both `Specification` documents.
+  3. Isolated temporary workspace (`withTempDirectory`), GridFS download (`openStoredArchiveStream`), hardened extraction (`extractZipArchive`), and bounded source discovery/loading (`classifySourceFile` + `loadAnalyzableSourceFile` enforcing `MAX_FILES_PER_ANALYSIS` and `MAX_TOTAL_PARSE_BYTES`).
+  4. Bounded worker execution (`analysisWorkerRunner.js` → `staticAnalysisWorker.js`) running `parseSourceFile`, `extractApiCallsFromParsedFile`, `extractPropertyReferencesFromParsedFile`, `compareSpecifications`, and `correlateChangesWithCode` off the event loop without executing uploaded code.
+  5. Guaranteed temporary workspace cleanup before persisting findings (`persistAnalysisFindings`), synthesizing the bounded `unifiedReport` (`unifiedReportService.js` reusing `impactAnalysisService.js` and `migrationSuggestionService.js` against active project `Consumer`s), and finalizing `AnalysisRun` (`COMPLETED` / `FAILED` / `CANCELLED`).
+- **HTTP API & Lifecycle Integration (Batch 4.3):**
+  - Routes mounted at `/api/projects/:projectId/analyses` (`analysisRoutes.js` → `analysisController.js` → `analysisValidator.js`) behind `protect` and `projectAccess`.
+  - `analysisExecutionManager.js` tracks active `AbortController` instances per run so `DELETE /:analysisId` and `deleteProject` abort queued or running workers immediately.
+  - `server.js` runs `recoverStaleProcessingRuns()` on startup (recovering runs older than `STALE_PROCESSING_MS`) and shuts down active workers cleanly on `SIGINT`/`SIGTERM`.
+- **GitHub Repository Source Input (Batch 4.6):**
+  - `credentialCrypto.js` provides AES-256-GCM authenticated encryption, redaction, and startup validation for `GITHUB_TOKEN_ENCRYPTION_KEY`.
+  - `githubService.js` validates owner/repo/branch names, restricts archive downloads/redirects to allowed GitHub hosts, strips `Authorization` on cross-host redirects, and enforces `MAX_COMPRESSED_ZIP_BYTES` while streaming.
+  - `githubController.js` and `githubRoutes.js` (`/api/projects/:projectId/source-code/github`) reuse `createTempDirectory`, `extractZipArchive`, `summarizeSourceFiles`, `storeValidatedArchive`, and `SourceArtifact` (`sourceType: "GITHUB"`) so GitHub imports feed directly into the existing analysis pipeline with zero duplicate AST or ZIP code.
+
+## 12. Deployment Architecture
 
 The application is developed and tested locally.
 

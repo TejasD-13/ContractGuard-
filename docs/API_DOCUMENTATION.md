@@ -343,6 +343,123 @@ The response includes:
 
 Only changes supported by the migration rules are used to generate suggestions. Non-breaking changes are excluded.
 
+## 8.1 Source Code Ingestion APIs
+
+**Base URL:**
+
+```text
+/api/projects/:projectId/source-code
+```
+
+All endpoints require JWT authentication and project ownership verification. Middleware ordering is `protect` → `projectAccess` → `uploadSourceZip` → `uploadSourceCode` (metadata validation runs inside the controller so invalid requests clean up temporary disk storage).
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/` | Upload, validate, extract, and persist a JS/TS source ZIP archive |
+| GET | `/` | List active source code artifacts for the project (omits `extractedFiles`) |
+| GET | `/:artifactId` | Get a single source code artifact including normalized relative `extractedFiles` |
+| DELETE | `/:artifactId` | Soft-delete a source code artifact and remove its stored GridFS archive |
+
+### Upload Source Code (`POST /`)
+
+**Content-Type:** `multipart/form-data`
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `file` | File | Yes | `.zip` archive (max 25 MiB compressed, must contain at least one file) |
+| `label` / `name` | String | No | Artifact label (max 100 chars; defaults to sanitized filename stem) |
+| `version` | String | No | Optional version label (max 50 chars; unique per `{ project, label, version }` among active artifacts when provided) |
+
+**Responses:**
+- `201 Created`: returns `{ success: true, message, data }` with metadata, `archiveSha256`, `languageSummary`, `sourceFileCount`, and relative POSIX `extractedFiles` (never exposes filesystem paths or internal GridFS keys).
+- `400 Bad Request`: missing file, invalid metadata, disallowed extension/MIME, empty ZIP, invalid signature, malformed/encrypted/symlink/path-traversal archive.
+- `401 Unauthorized`: missing or invalid JWT.
+- `404 Not Found`: project missing or not owned by caller.
+- `409 Conflict`: duplicate active `{ project, label, version }` (`DUPLICATE_SOURCE_VERSION`) or concurrent deletion in progress (`DELETE_IN_PROGRESS`).
+- `413 Payload Too Large`: `LIMIT_FILE_SIZE` on `/source-code`, compressed/extracted size limit, entry-count limit, or compression-ratio limit exceeded.
+- `500 Internal Server Error`: GridFS deletion failure (`ARCHIVE_DELETE_FAILED`); artifact remains active and retryable rather than returning `200`.
+
+### GitHub Repository Source Ingestion APIs (Phase 4 — Batch 4.6)
+
+**Base URL:**
+
+```text
+/api/projects/:projectId/source-code/github
+```
+
+All endpoints require JWT authentication (`protect`) and project ownership verification (`projectAccess`). Persistent credentials require `GITHUB_TOKEN_ENCRYPTION_KEY` (32-byte key encoded as 64 hex characters or base64) and are encrypted at rest with AES-256-GCM. Tokens are never logged or returned in API responses.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/status` | Return whether token encryption is configured and project GitHub connection metadata |
+| POST | `/connect` | Verify a fine-grained read-only GitHub token, encrypt it at rest, and associate it with the project |
+| DELETE | `/disconnect` | Delete the project's stored encrypted GitHub connection |
+| GET | `/repositories` | List repositories accessible to the connected GitHub credential |
+| GET | `/repositories/:owner/:repo/branches` | List repository branches (uses connection token when configured, or unauthenticated for public repos) |
+| POST | `/import` | Stream a branch zipball through the existing ZIP validator/extractor/GridFS pipeline and create a `SourceArtifact` with `sourceType: "GITHUB"` |
+
+**Environment variables:**
+- `GITHUB_TOKEN_ENCRYPTION_KEY`: required for persistent private-repository credentials (32 bytes, 64 hex chars or base64). Validated at startup in `server.js`.
+- `GITHUB_API_BASE_URL`: optional override (defaults to `https://api.github.com`).
+
+## 8.2 Pre-Change Source-Code Impact Analysis APIs (Phase 4 — Batch 4.3)
+
+**Base URL:**
+
+```text
+/api/projects/:projectId/analyses
+```
+
+All endpoints require JWT authentication (`protect`) and project ownership verification (`projectAccess`).
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/` | Validate inputs, create a `PENDING` analysis run, and enqueue background worker execution (`202 Accepted`) |
+| GET | `/` | List project analysis run summaries with pagination and optional `status` filter |
+| GET | `/:analysisId` | Get analysis run details, summary, bounded warnings/diagnostics, and failure metadata |
+| GET | `/:analysisId/findings` | List paginated `AnalysisFinding` records with `recordKind`, `confidence`, `severity`, and `filePath` filters |
+| DELETE | `/:analysisId` | Cancel a `PENDING` or `PROCESSING` analysis run (aborts active worker/pipeline immediately) |
+
+### Start Analysis (`POST /`)
+
+**Request Body:**
+```json
+{
+  "sourceArtifactId": "6765...",
+  "existingSpecificationId": "6765...",
+  "proposedSpecificationId": "6765...",
+  "options": {
+    "includeNonBreaking": false,
+    "includeNon2xxStatuses": false,
+    "allowUndeclaredApiPrefix": true,
+    "includeDeclarationFiles": false,
+    "basePaths": ["/api"]
+  }
+}
+```
+
+**Responses:**
+- `202 Accepted`: `{ success: true, message, data }` with `id`, `status: "PENDING"`, snapshot versions/labels, and `metadata`.
+- `400 Bad Request`: `VALIDATION_ERROR` (invalid ObjectIds, unknown/injected lifecycle fields, or `IDENTICAL_SPECIFICATIONS`).
+- `401 Unauthorized`: missing or invalid JWT.
+- `404 Not Found`: `ARTIFACT_NOT_FOUND`, `OLD_SPECIFICATION_NOT_FOUND`, or `NEW_SPECIFICATION_NOT_FOUND` (including cross-project resources).
+- `409 Conflict`: `ARTIFACT_NOT_READY` or `ANALYSIS_ALREADY_IN_PROGRESS`.
+
+### List History (`GET /`) & Details (`GET /:analysisId`)
+
+- `GET /?page=1&limit=10&status=COMPLETED` returns `{ success: true, total, page, limit, totalPages, data }` (summary objects without embedded findings, warnings, or diagnostics).
+- `GET /:analysisId` returns `{ success: true, data }` including bounded `unifiedReport` (`changeBreakdown`, `codeImpact`, `affectedEndpoints`, `consumerImpact`, `migrationPlan`), `summary` metrics, bounded `warnings`/`diagnostics`, and `failure` metadata (`400 INVALID_ANALYSIS_RUN_ID`, `404 ANALYSIS_RUN_NOT_FOUND`). (`GET /` omits `unifiedReport`, `warnings`, and `diagnostics`.)
+
+### Paginated Findings (`GET /:analysisId/findings`)
+
+- Query params: `recordKind` (`CORRELATION`, `EXPLICIT_ROOT_CANDIDATE`, `UNRESOLVED_REFERENCE`, `OUT_OF_SCOPE_CHANGE`, `UNMATCHED_CHANGE`), `confidence` (`HIGH`, `MEDIUM`, `LOW`), `severity` (`BREAKING`, `POTENTIALLY_BREAKING`, `NON_BREAKING`), `filePath`, `page` (`1..10000`), `limit` (`1..100`).
+- Returns `{ success: true, total, page, limit, totalPages, data }`.
+
+### Cancel Analysis (`DELETE /:analysisId`)
+
+- `200 OK`: aborts any active/queued worker via `AbortController` and marks the run `CANCELLED`.
+- `409 Conflict`: `INVALID_STATUS_TRANSITION` when the run is already `COMPLETED`, `FAILED`, or `CANCELLED`.
+
 ## 9. Important Scope Limitations
 
 - Consumer dependencies are registered manually.

@@ -13,6 +13,10 @@ const comparisonSchema = new mongoose.Schema(
             ref: "Specification",
             required: true
         },
+        newSpecification: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Specification"
+        },
         oldVersion: {
             type: String,
             required: true

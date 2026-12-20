@@ -12,7 +12,8 @@ import {
     X,
     LoaderCircle,
     CalendarDays,
-    GitBranch
+    GitBranch,
+    Activity
 } from "lucide-react";
 
 import { getProjectById } from "../../services/projectServices.js";
@@ -193,13 +194,23 @@ function ProjectDetails() {
 
                 </div>
 
-                <button
-                    className="primary-btn"
-                    onClick={() => setModalOpen(true)}
-                >
-                    <Plus size={18} />
-                    Upload Specification
-                </button>
+                <div className="analysis-header-actions">
+                    <Link
+                        to={`/projects/${projectId}/analyses`}
+                        className="secondary-btn"
+                    >
+                        <Activity size={18} />
+                        Impact Analysis
+                    </Link>
+
+                    <button
+                        className="primary-btn"
+                        onClick={() => setModalOpen(true)}
+                    >
+                        <Plus size={18} />
+                        Upload Specification
+                    </button>
+                </div>
 
             </div>
 
